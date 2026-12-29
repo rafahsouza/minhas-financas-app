@@ -65,24 +65,17 @@ export function criarContas(base, repeticao, atual = 1, total = 1, dia = diaDe(b
 }
 
 /** Garante que as contas de todo mês existam até um ano depois do mês pedido. */
-export const completarFixas = (contas, mes) => completarAte(contas, somarMeses(`${mes}-01`, 12).slice(0, 7));
-
-function completarAte(contas, limite) {
+export function completarFixas(contas, mes) {
+  const limite = somarMeses(`${mes}-01`, 12).slice(0, 7);
   const ultimas = new Map();
   for (const c of contas) {
     if (c.fixa && !(ultimas.get(c.serie)?.vencimento >= c.vencimento)) ultimas.set(c.serie, c);
   }
   const novas = [];
-  const ids = new Set(contas.map((c) => c.id));
   for (const u of ultimas.values()) {
     const faltam = mesesEntre(u.vencimento, limite);
     for (let i = 1; i <= faltam; i++) {
-      const vencimento = somarMeses(u.vencimento, i, u.dia);
-      // O id sai da série e do mês, para dois aparelhos criarem a mesma conta, e não uma repetida.
-      let id = `${u.serie}:${vencimento.slice(0, 7)}`;
-      while (ids.has(id)) id += '+';
-      ids.add(id);
-      novas.push({ ...u, id, situacao: 'aberta', vencimento });
+      novas.push({ ...u, id: crypto.randomUUID(), situacao: 'aberta', vencimento: somarMeses(u.vencimento, i, u.dia) });
     }
   }
   return novas.length ? [...contas, ...novas] : contas;
@@ -151,57 +144,6 @@ export function excluirConta(contas, alvo, alcance) {
   const pega = noAlcance(alvo, alcance);
   if (alcance === 'esta') return contas.filter((c) => !pega(c));
   return contas.filter((c) => !pega(c)).map((c) => (c.fixa && c.serie === alvo.serie ? { ...c, fixa: false } : c));
-}
-
-// ---------- Junção de dois aparelhos ----------
-
-const mesmoItem = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => a[k] === b[k]);
-const porId = (lista) => new Map(lista.map((i) => [i.id, i]));
-
-function mesmaLista(a, b) {
-  const outros = porId(b);
-  return a.length === b.length && a.every((i) => outros.has(i.id) && mesmoItem(i, outros.get(i.id)));
-}
-
-export const mesmosDados = (a, b) => mesmaLista(a.cartoes, b.cartoes) && mesmaLista(a.contas, b.contas);
-
-/** Compara os dois lados com a base e fica com o que mudou em cada um. Entre apagar e alterar, vale alterar. */
-function juntarListas(base, local, remoto) {
-  const [b, l, r] = [base, local, remoto].map(porId);
-  return [...new Set([...r.keys(), ...l.keys()])].flatMap((id) => {
-    const [antes, aqui, la] = [b.get(id), l.get(id), r.get(id)];
-    if (!aqui || !la) return antes && mesmoItem(antes, aqui ?? la) ? [] : [aqui ?? la];
-    if (!antes) return [la];
-    const junto = { ...la };
-    for (const k of Object.keys(aqui)) if (aqui[k] !== antes[k]) junto[k] = aqui[k];
-    return [junto];
-  });
-}
-
-/** Junta os dados deste aparelho com os do GitHub. base: os últimos dados iguais nos dois, ou null. */
-export function juntar(base, local, remoto) {
-  if (base && mesmosDados(base, local)) return remoto;
-  if (base && mesmosDados(base, remoto)) return local;
-  const lados = [base ?? { cartoes: [], contas: [] }, local, remoto];
-
-  // Leva as contas fixas dos três até o mesmo mês: assim, o que só foi criado sozinho não parece mudança.
-  const limite = lados.flatMap((d) => d.contas).filter((c) => c.fixa).reduce((m, c) => (c.vencimento.slice(0, 7) > m ? c.vencimento.slice(0, 7) : m), '0000-00');
-  const [b, l, r] = lados.map((d) => completarAte(d.contas, limite));
-  const ativas = (contas) => new Set(contas.filter((c) => c.fixa).map((c) => c.serie));
-  const [antes, aqui, la] = [b, l, r].map(ativas);
-  const encerrada = (serie) => antes.has(serie) && !(aqui.has(serie) && la.has(serie));
-
-  // O mesmo cartão cadastrado nos dois aparelhos vira um só.
-  const cartoes = [];
-  const trocas = new Map();
-  for (const c of juntarListas(...lados.map((d) => d.cartoes))) {
-    const igual = cartoes.find((x) => chaveNome(x.nome) === chaveNome(c.nome));
-    if (!igual) cartoes.push(c);
-    trocas.set(c.id, (igual ?? c).id);
-  }
-  // Conta de cartão excluído vira solta, como ao excluir o cartão.
-  const contas = juntarListas(b, l, r).map((c) => ({ ...c, cartao: trocas.get(c.cartao) ?? '', ...(c.fixa && encerrada(c.serie) && { fixa: false }) }));
-  return { versao: 4, cartoes, contas: cartoes.reduce(mudarDiaDoCartao, contas) };
 }
 
 /** Versão 1: só as despesas viram contas; as com data passada entram como pagas. */
