@@ -65,6 +65,11 @@ h1, h2, h3, p { margin: 0; }
 main { overflow-x: clip; padding: 0 1rem calc(var(--base) + 6.5rem); }
 .painel { margin-bottom: .75rem; padding: 1.25rem; border-radius: 1.75rem; background: var(--papel); }
 .painel h2 { font-size: 1.125rem; font-weight: 650; letter-spacing: -.02em; }
+.painel .explica { margin: .4rem 0 1.25rem; color: var(--suave); }
+.painel .campos { padding: 0 0 1rem; }
+#github-repo { display: block; color: var(--tinta); overflow-wrap: anywhere; }
+#github-situacao.erro { margin: 0; }
+.barra a.atencao .icone { color: var(--perigo); }
 .painel > p { margin: .4rem 0 1.25rem; color: var(--suave); }
 .rotulo { display: flex; align-items: center; justify-content: space-between; min-height: 1.75rem; }
 .rotulo p { color: var(--suave); font-size: .9375rem; font-weight: 500; }

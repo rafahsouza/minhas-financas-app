@@ -1,9 +1,12 @@
 import {
   MAXIMO_PARCELAS, atrasadasAntes, avancar, cartaoRepetido, completarFixas, contasDoMes, criarContas, dataValida, editarConta, excluirConta,
-  formatar, lerValor, mudarDiaDoCartao, paraCampo, resumirMes, somar, somarMeses, validarDados, vencimentoDaFatura,
+  formatar, juntar, lerValor, mesmosDados, mudarDiaDoCartao, paraCampo, resumirMes, somar, somarMeses, validarDados, vencimentoDaFatura,
 } from './nucleo.js';
+import { ErroDoGitHub, baixar, enviar as enviarCopia, lerRepositorio } from './sincronia.js';
 
 const CHAVE = 'minhas-financas';
+const CONEXAO = 'minhas-financas-github'; // { repo, chave }
+const BASE = 'minhas-financas-base'; // { repo, dados, enviando }: últimos dados iguais aqui e no GitHub
 const $ = (id) => document.getElementById(id);
 const form = $('formulario');
 const campos = form.elements;
@@ -22,7 +25,11 @@ let dados = carregar();
 
 function carregar() {
   const bruto = localStorage.getItem(CHAVE);
-  if (bruto === null) return { versao: 4, cartoes: [], contas: [] };
+  if (bruto === null) {
+    // Sem dados, a base faria tudo parecer apagado de propósito.
+    localStorage.removeItem(BASE);
+    return { versao: 4, cartoes: [], contas: [] };
+  }
   try {
     const lido = JSON.parse(bruto);
     const validos = validarDados(lido, hoje());
@@ -32,6 +39,8 @@ function carregar() {
   } catch {
     // Guarda o conteúdo ilegível antes que um novo salvamento o substitua.
     localStorage.setItem(`${CHAVE}-ilegivel-${Date.now()}`, bruto);
+    localStorage.removeItem(CHAVE);
+    localStorage.removeItem(BASE);
     setTimeout(() => avisar('Os dados salvos estavam ilegíveis. Uma cópia foi guardada; restaure um backup.'));
     return { versao: 4, cartoes: [], contas: [] };
   }
@@ -47,6 +56,7 @@ function salvar(contas, cartoes = dados.cartoes) {
   }
   dados = novos;
   desenhar();
+  agendarSincronia();
   return true;
 }
 
@@ -587,6 +597,168 @@ async function importar(evento) {
   if (await confirmar(`Substituir tudo o que está anotado aqui pelo backup?${nota}`, 'Substituir') && salvar(novos.contas, novos.cartoes)) avisar('Backup restaurado.');
 }
 
+// ---------- Cópia no GitHub ----------
+
+const formGitHub = $('formulario-github');
+let relogioSincronia;
+let sincronizando = false;
+let outraVez = false;
+let erroAvisado = '';
+
+function lerGuardado(chave) {
+  try {
+    return JSON.parse(localStorage.getItem(chave));
+  } catch {
+    return null;
+  }
+}
+
+const lerConexao = () => lerGuardado(CONEXAO);
+
+function lerBase(repo) {
+  const base = lerGuardado(BASE);
+  return base?.repo === repo ? base : { repo, dados: null };
+}
+
+/** tipo: 'certo', 'indo', 'espera' ou 'erro'. */
+function mostrarSincronia(tipo, texto) {
+  const conexao = lerConexao();
+  formGitHub.hidden = Boolean(conexao);
+  $('github-ligado').hidden = !conexao;
+  $('github-repo').textContent = conexao?.repo ?? '';
+  $('github-situacao').textContent = texto;
+  $('github-situacao').className = tipo;
+  $('sincronizar').disabled = tipo === 'indo';
+  document.querySelector('.barra a[href="#backup"]').classList.toggle('atencao', Boolean(conexao) && tipo === 'erro');
+  $('onde-ficam').textContent = conexao
+    ? 'Além da cópia no GitHub, você pode guardar um arquivo. Ele não tem senha: deixe em um lugar seguro. Restaurar troca as contas também no GitHub.'
+    : 'Suas contas estão só neste aparelho: se limpar os dados do navegador, elas são apagadas. Baixe um backup com frequência e guarde em um lugar seguro, porque o arquivo não tem senha.';
+}
+
+function agendarSincronia(espera = 2000) {
+  if (!lerConexao()) return;
+  clearTimeout(relogioSincronia);
+  relogioSincronia = setTimeout(sincronizar, espera);
+}
+
+function lerCopia(texto) {
+  let lido;
+  try {
+    lido = JSON.parse(texto);
+    return validarDados(lido, hoje());
+  } catch {
+    throw new ErroDoGitHub(lido?.versao > 4 ? 'As contas no GitHub são de uma versão mais nova do app. Feche e abra o app com internet.'
+      : 'O arquivo de contas no GitHub está com defeito. Nada foi alterado. Recupere uma versão anterior dele no GitHub.');
+  }
+}
+
+/** Baixa, junta e envia. Devolve false se precisou adiar. */
+async function trocarCopias(conexao) {
+  for (let tentativa = 0; tentativa < 5; tentativa++) {
+    const copia = await baixar(conexao);
+    if (lerConexao()?.chave !== conexao.chave) return true;
+    // Com um formulário aberto, a conta em edição não pode mudar por baixo.
+    if (document.querySelector('dialog[open]')) return false;
+    const remoto = copia && lerCopia(copia.texto);
+    // Relê do aparelho, porque outra aba pode ter acabado de salvar. Vem antes da base, que carregar() apaga se os dados sumirem.
+    dados = carregar();
+    const base = lerBase(conexao.repo);
+    // O envio anterior chegou, mas o app fechou antes de receber a resposta.
+    if (remoto && base.enviando && mesmosDados(base.enviando, remoto)) base.dados = base.enviando;
+    const junto = remoto ? juntar(base.dados, dados, remoto) : dados;
+    if (!mesmosDados(junto, dados)) {
+      $('aviso').hidden = true; // Desfazer traria de volta as contas de antes da junção.
+      if (!comMovimento(() => salvar(junto.contas, junto.cartoes))) throw new ErroDoGitHub('Não há espaço neste aparelho para receber as contas do GitHub.');
+      clearTimeout(relogioSincronia);
+    }
+    const enviado = dados;
+    if (!remoto || !mesmosDados(remoto, enviado)) {
+      guardarBase({ ...base, enviando: enviado });
+      if (!await enviarCopia(conexao, JSON.stringify(enviado), copia?.sha)) continue;
+    }
+    guardarBase({ repo: conexao.repo, dados: enviado });
+    if (dados !== enviado) agendarSincronia();
+    return true;
+  }
+  throw new ErroDoGitHub('Outro aparelho está enviando ao mesmo tempo. Vou tentar de novo daqui a pouco.', true);
+}
+
+function guardarBase(base) {
+  try {
+    localStorage.setItem(BASE, JSON.stringify(base));
+  } catch {
+    throw new ErroDoGitHub('O armazenamento deste aparelho está cheio.');
+  }
+}
+
+async function sincronizar() {
+  const conexao = lerConexao();
+  if (!conexao) return;
+  clearTimeout(relogioSincronia);
+  if (sincronizando) { outraVez = true; return; }
+  sincronizando = true;
+  mostrarSincronia('indo', 'Sincronizando…');
+  try {
+    const trocar = () => trocarCopias(conexao);
+    // Uma aba por vez.
+    const pronto = await (navigator.locks ? navigator.locks.request(BASE, trocar) : trocar());
+    erroAvisado = '';
+    if (pronto) mostrarSincronia('certo', `Tudo guardado no GitHub às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`);
+    else {
+      mostrarSincronia('espera', 'Esperando você terminar de editar.');
+      agendarSincronia(3000);
+    }
+  } catch (e) {
+    if (!(e instanceof ErroDoGitHub)) console.error(e);
+    const texto = e instanceof ErroDoGitHub ? e.message : 'Algo deu errado ao sincronizar. Suas contas continuam neste aparelho.';
+    mostrarSincronia(e.passageiro ? 'espera' : 'erro', texto);
+    if (e.passageiro) agendarSincronia(60_000);
+    else if (erroAvisado !== texto && telaAtual() !== 'backup') avisar('A cópia no GitHub parou. Veja em Backup.');
+    erroAvisado = texto;
+  } finally {
+    sincronizando = false;
+    if (outraVez) { outraVez = false; agendarSincronia(0); }
+  }
+}
+
+async function conectar(evento) {
+  evento.preventDefault();
+  limparErro(formGitHub, 'erro-github');
+  const { repositorio, chave } = formGitHub.elements;
+  const repo = lerRepositorio(repositorio.value);
+  if (!repo) return mostrarErro('erro-github', repositorio, 'Escreva como usuario/repositorio.');
+  const conexao = { repo, chave: chave.value.trim() };
+  if (!/^[\x21-\x7e]+$/.test(conexao.chave)) return mostrarErro('erro-github', chave, 'Cole a chave criada no GitHub.');
+  $('conectar').disabled = true;
+  try {
+    const copia = await baixar(conexao);
+    const remoto = copia && lerCopia(copia.texto);
+    if (remoto?.contas.length && dados.contas.length && !lerBase(repo).dados && !mesmosDados(remoto, dados)
+      && !await confirmar('Já existem contas guardadas no GitHub. Juntar com as que estão neste aparelho? Contas anotadas nos dois vão aparecer repetidas.', 'Juntar')) return;
+    localStorage.setItem(CONEXAO, JSON.stringify(conexao));
+  } catch (e) {
+    return mostrarErro('erro-github', e instanceof ErroDoGitHub && e.message.includes('chave') ? chave : repositorio, e instanceof ErroDoGitHub ? e.message : 'Não foi possível guardar a conexão neste navegador.');
+  } finally {
+    $('conectar').disabled = false;
+  }
+  formGitHub.reset();
+  sincronizar();
+}
+
+async function desconectar() {
+  if (!await confirmar('Parar de copiar para o GitHub neste aparelho? As contas continuam aqui e no GitHub.', 'Desconectar')) return;
+  localStorage.removeItem(CONEXAO);
+  clearTimeout(relogioSincronia);
+  mostrarSincronia('', '');
+}
+
+formGitHub.addEventListener('submit', conectar);
+$('sincronizar').addEventListener('click', sincronizar);
+$('desconectar').addEventListener('click', desconectar);
+window.addEventListener('online', sincronizar);
+// Ao voltar para o app, busca o que mudou em outro aparelho; ao sair, envia o que falta.
+document.addEventListener('visibilitychange', sincronizar);
+
 // ---------- Eventos ----------
 
 function irPara(novo) {
@@ -639,5 +811,7 @@ $('instalar').addEventListener('click', () => { convite?.prompt(); convite = nul
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.error('Modo offline indisponível:', e));
 
+mostrarSincronia('', '');
 irPara(mes);
+sincronizar();
 entrar({ y: 14 });

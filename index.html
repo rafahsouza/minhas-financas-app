@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Minhas Finanças</title>
   <meta name="description" content="Contas do mês, parcelas, cartões e vencimentos.">
   <meta name="robots" content="noindex">
@@ -79,8 +79,25 @@
         <button id="instalar" class="botao" type="button">Instalar app</button>
       </div>
       <div class="painel">
-        <h2>Seus dados ficam neste aparelho</h2>
-        <p>Nada é enviado para a internet. Mas, se você limpar os dados do navegador, suas contas são apagadas. Baixe um backup com frequência e guarde em um lugar seguro: o arquivo não tem senha.</p>
+        <h2>Cópia no GitHub</h2>
+        <form id="formulario-github" novalidate>
+          <p class="explica">Guarda suas contas em um repositório privado seu e deixa os seus aparelhos iguais. A chave fica salva neste aparelho: não conecte em um computador que outras pessoas usam.</p>
+          <div class="campos">
+            <label>Repositório privado<input name="repositorio" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="usuario/repositorio"></label>
+            <label>Chave de acesso<input name="chave" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+          </div>
+          <p id="erro-github" class="erro" role="alert"></p>
+          <button id="conectar" class="botao" type="submit">Conectar</button>
+        </form>
+        <div id="github-ligado" hidden>
+          <p class="explica"><strong id="github-repo"></strong><span id="github-situacao" role="status"></span></p>
+          <button id="sincronizar" class="botao" type="button">Sincronizar agora</button>
+          <button id="desconectar" class="botao leve" type="button">Desconectar</button>
+        </div>
+      </div>
+      <div class="painel">
+        <h2>Backup em arquivo</h2>
+        <p id="onde-ficam"></p>
         <button id="exportar" class="botao" type="button">Baixar backup</button>
         <label class="botao leve">Restaurar backup<input id="importar" type="file" accept=".json,application/json"></label>
       </div>
