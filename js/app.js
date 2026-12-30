@@ -286,12 +286,12 @@ function desenharResumo({ total, faturas, soltas }) {
   $('lista-resumo').replaceChildren();
   if (total) {
     const partes = faturas.map((f) => ({ nome: f.cartao.nome, cor: corDoCartao(f.cartao), valor: f.total }));
-    if (soltas.length) partes.push({ nome: 'Contas soltas', cor: COR_SOLTAS, valor: somar(soltas) });
+    if (soltas.length) partes.push({ nome: 'Contas', cor: COR_SOLTAS, valor: somar(soltas) });
     $('lista-resumo').append(desenharRosca(total, partes));
   }
   if (faturas.length) $('lista-resumo').append(bloco('Cartões', faturas.reduce((s, f) => s + f.total, 0), faturas.map(desenharFatura)));
-  if (soltas.length) $('lista-resumo').append(bloco('Contas soltas', somar(soltas), soltas.map((c) => desenharConta(c, 'resumo'))));
-  if (!total) $('lista-resumo').append(vazio('resumo', 'Nada para somar ainda', 'As faturas dos cartões e as contas soltas do mês aparecem aqui.'));
+  if (soltas.length) $('lista-resumo').append(bloco('Contas', somar(soltas), soltas.map((c) => desenharConta(c, 'resumo'))));
+  if (!total) $('lista-resumo').append(vazio('resumo', 'Nada para somar ainda', 'As faturas dos cartões e as contas do mês aparecem aqui.'));
 }
 
 function prazo(vencimento, situacao) {
@@ -397,7 +397,7 @@ function limparErro(formulario, aviso) {
 }
 
 function preencherCartoes(escolhido = '') {
-  campos.cartao.replaceChildren(new Option('Sem cartão (conta solta)', ''),
+  campos.cartao.replaceChildren(new Option('Sem cartão', ''),
     ...dados.cartoes.map((c) => new Option(c.nome, c.id)), new Option('+ Cadastrar cartão…', NOVO_CARTAO));
   campos.cartao.value = escolhido;
 }
@@ -539,7 +539,7 @@ function enviarCartao(evento) {
 async function excluirCartao() {
   const alvo = editandoCartao;
   const usadas = dados.contas.some((c) => c.cartao === alvo.id);
-  if (!await confirmar(`Excluir o cartão “${alvo.nome}”?${usadas ? ' As contas dele não serão apagadas: viram contas soltas.' : ''}`, 'Excluir cartão')) return;
+  if (!await confirmar(`Excluir o cartão “${alvo.nome}”?${usadas ? ' As contas dele não serão apagadas: ficam sem cartão.' : ''}`, 'Excluir cartão')) return;
   const contas = dados.contas.map((c) => (c.cartao === alvo.id ? { ...c, cartao: '' } : c));
   if (salvar(contas, dados.cartoes.filter((c) => c.id !== alvo.id))) $('dialogo-cartao').close();
   if (location.hash === `#cartao-${alvo.id}`) location.replace('#cartoes');

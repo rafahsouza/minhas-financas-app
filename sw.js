@@ -1,6 +1,6 @@
 // Busca na rede primeiro (para receber atualizações) e usa a cópia salva quando não há conexão.
 const PREFIXO = 'minhas-financas-';
-const CACHE = `${PREFIXO}v15`;
+const CACHE = `${PREFIXO}v16`;
 const ARQUIVOS = [
   './', 'css/estilo.css', 'fonts/geist.woff2', 'js/app.js', 'js/nucleo.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
