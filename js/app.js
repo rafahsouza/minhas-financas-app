@@ -337,7 +337,7 @@ function linhaPagavel({ id, nome, contas, situacao, conteudo }) {
 
 function desenharConta(c, onde) {
   const cartao = cartaoDe(c.cartao);
-  const detalhe = [onde !== 'cartao' && cartao?.nome, c.total && `parcela ${c.numero}/${c.total}`].filter(Boolean).join(' · ');
+  const detalhe = [onde !== 'cartao' && cartao?.nome, c.total && `parcela ${c.numero}/${c.total}`, c.fixa && 'recorrente'].filter(Boolean).join(' · ');
   const texto = el('span', { className: 'texto' }, el('strong', { textContent: c.nome }), linhaPrazo(c.vencimento, c.situacao));
   if (detalhe) texto.append(el('small', {}, ...(cartao && onde !== 'cartao' ? [comCor(el('i', { className: 'ponto' }), cartao)] : []), detalhe));
   const conteudo = el('button', { type: 'button', className: 'item', title: 'Editar' }, texto,
