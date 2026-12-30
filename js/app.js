@@ -1,6 +1,6 @@
 import {
   MAXIMO_PARCELAS, atrasadasAntes, avancar, cartaoRepetido, completarFixas, contasDoMes, criarContas, dataValida, editarConta, excluirConta,
-  formatar, lerValor, mudarDiaDoCartao, paraCampo, resumirMes, somar, somarDias, somarMeses, totaisPorMes, ultimasParcelas, validarDados, vencimentoDaFatura,
+  formatar, lerValor, mudarDiaDoCartao, paraCampo, repetirConta, resumirMes, somar, somarDias, somarMeses, totaisPorMes, ultimasParcelas, validarDados, vencimentoDaFatura,
 } from './nucleo.js';
 
 const CHAVE = 'minhas-financas';
@@ -517,8 +517,9 @@ function ajustarFormulario() {
   const noCartao = Boolean(campos.cartao.value);
   $('campo-vencimento').hidden = noCartao;
   $('campo-fatura').hidden = !noCartao;
-  const parcelada = !editando && campos.repeticao.value === 'parcelada';
+  const parcelada = !editando?.serie && campos.repeticao.value === 'parcelada';
   $('campos-parcelas').hidden = !parcelada;
+  $('dica-parcelas').hidden = !parcelada || !editando;
   $('rotulo-valor').textContent = parcelada || editando?.total ? 'Valor de cada parcela' : 'Valor';
   $('rotulo-vencimento').textContent = parcelada ? 'Vencimento desta parcela' : 'Vencimento';
   $('rotulo-fatura').textContent = parcelada ? 'Fatura desta parcela' : 'Fatura';
@@ -530,7 +531,7 @@ function abrir(conta = null, cartaoInicial = '') {
   limparErro(form, 'erro');
   $('dialogo-titulo').textContent = !conta ? 'Nova conta' : conta.total ? `Parcela ${conta.numero} de ${conta.total}` : 'Editar conta';
   $('dialogo-detalhe').textContent = conta?.total ? `Termina em ${nomeMes(somarMeses(conta.vencimento, conta.total - conta.numero, 1), 'long')}` : '';
-  $('campo-repeticao').hidden = Boolean(conta);
+  $('campo-repeticao').hidden = Boolean(conta?.serie);
   $('campo-alcance').hidden = !conta?.serie;
   $('campo-situacao').hidden = !conta;
   $('excluir').hidden = !conta;
@@ -563,19 +564,20 @@ function enviar(evento) {
   if (!dataValida(vencimento)) return erro(campos.vencimento, 'Informe uma data válida.');
 
   const base = { nome, valor, vencimento, cartao: cartao?.id ?? '' };
+  // Conta que já é de uma série mantém a repetição que tem.
+  const repeticao = editando?.serie ? 'unica' : campos.repeticao.value;
+  const atual = Number(campos.atual.value);
+  const total = Number(campos.total.value);
+  if (repeticao === 'parcelada') {
+    if (!Number.isInteger(total) || total < 2 || total > MAXIMO_PARCELAS) return erro(campos.total, `O total de parcelas deve ficar entre 2 e ${MAXIMO_PARCELAS}.`);
+    if (!Number.isInteger(atual) || atual < 1 || atual > total) return erro(campos.atual, `A parcela atual deve ficar entre 1 e ${total}.`);
+  }
   let contas;
-  if (editando) {
-    contas = editarConta(dados.contas, editando, base, campos.alcance.value, cartao?.dia)
-      .map((c) => (c.id === editando.id ? { ...c, situacao: campos.situacao.value } : c));
-  } else {
-    const repeticao = campos.repeticao.value;
-    const atual = Number(campos.atual.value);
-    const total = Number(campos.total.value);
-    if (repeticao === 'parcelada') {
-      if (!Number.isInteger(total) || total < 2 || total > MAXIMO_PARCELAS) return erro(campos.total, `O total de parcelas deve ficar entre 2 e ${MAXIMO_PARCELAS}.`);
-      if (!Number.isInteger(atual) || atual < 1 || atual > total) return erro(campos.atual, `A parcela atual deve ficar entre 1 e ${total}.`);
-    }
-    contas = [...dados.contas, ...criarContas(base, repeticao, atual, total, cartao?.dia)];
+  if (!editando) contas = [...dados.contas, ...criarContas(base, repeticao, atual, total, cartao?.dia)];
+  else {
+    contas = repeticao === 'unica' ? editarConta(dados.contas, editando, base, campos.alcance.value, cartao?.dia)
+      : repetirConta(dados.contas, editando, base, repeticao, atual, total, cartao?.dia);
+    contas = contas.map((c) => (c.id === editando.id ? { ...c, situacao: campos.situacao.value } : c));
   }
   if (!salvar(contas)) return erro(campos.valor, 'Não foi possível salvar neste navegador.');
   $('dialogo').close();

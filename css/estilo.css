@@ -221,6 +221,7 @@ dialog[open]::backdrop { opacity: 1; }
 .campos .linha-valor input { flex: 1; min-width: 0; margin: 0; padding: .2rem 0; border: 0; border-radius: 0; background: none; font: inherit; letter-spacing: inherit; }
 .dupla { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 
+.dica { color: var(--suave); font-size: .8125rem; }
 .segmentos div { display: flex; margin-top: .4rem; padding: .25rem; border-radius: 2rem; background: var(--campo); }
 .segmentos label { position: relative; display: grid; flex: 1; place-items: center; min-height: 2.75rem; border-radius: 2rem; cursor: pointer; }
 .segmentos input { position: absolute; opacity: 0; }

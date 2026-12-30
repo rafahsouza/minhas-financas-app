@@ -175,6 +175,12 @@ export function editarConta(contas, alvo, base, alcance, diaDoCartao) {
   });
 }
 
+/** Faz uma conta que era de uma vez só virar parcelada ou fixa. Ela é a primeira da série e continua com o mesmo id. */
+export function repetirConta(contas, alvo, base, repeticao, atual, total, dia) {
+  const [primeira, ...outras] = criarContas(base, repeticao, atual, total, dia);
+  return [...contas.map((c) => (c.id === alvo.id ? { ...primeira, id: alvo.id, situacao: alvo.situacao } : c)), ...outras];
+}
+
 export function excluirConta(contas, alvo, alcance) {
   const pega = noAlcance(alvo, alcance);
   if (alcance === 'esta') return contas.filter((c) => !pega(c));
