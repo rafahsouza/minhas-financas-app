@@ -12,6 +12,7 @@
   --sobre-forte: #ffffff;
   --azul: #1f6bf0;
   --aberto: #d3e2fd;
+  --barra: #c9c9d1;
   --perigo: #c5221f;
   --perigo-fundo: #fdeceb;
 }
@@ -27,6 +28,7 @@
     --sobre-forte: #0e0e11;
     --azul: #7fb0ff;
     --aberto: #2c3a55;
+    --barra: #4a4a53;
     --perigo: #ff9d96;
     --perigo-fundo: #3a1c1b;
   }
@@ -81,6 +83,19 @@ main { overflow-x: clip; padding: 0 1rem calc(var(--base) + 5.5rem); }
 .etapas .guardado dt::before { background: var(--guardado); }
 .etapas .pago dt::before { background: var(--pago); }
 .etapas dd { margin: 0; font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.meses.painel { padding: .75rem 0 .8rem; }
+.barras { position: relative; display: flex; overflow-x: auto; padding: 0 .5rem; scrollbar-width: none; overscroll-behavior-x: contain; }
+.barras::-webkit-scrollbar { display: none; }
+.barras button { display: flex; flex: 1 0 4.75rem; flex-direction: column; align-items: center; justify-content: flex-end; height: 7.5rem; padding: 0; border: 0; border-radius: 1rem; background: none; color: var(--suave); font: inherit; font-size: .75rem; cursor: pointer; }
+.barras b { font-size: .6875rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.barras i { flex: none; width: 1.6rem; min-height: 3px; margin: .2rem 0 .35rem; border-radius: .4rem; background: var(--barra); transform-origin: bottom; transition: height .9s cubic-bezier(.2, .8, .2, 1), background .6s; }
+.barras .pago i { background: var(--pago); }
+.barras .atual i { background: var(--guardado); }
+.barras .atual { color: var(--tinta); font-weight: 650; }
+.barras .atual b { font-weight: 650; }
+.barras button:focus-visible { outline-offset: -3px; }
+.meses.painel > p { margin: .5rem 1.1rem 0; font-size: .8125rem; }
+.meses > p:empty { display: none; }
 
 .rosca { display: flex; align-items: center; gap: 1.5rem; margin-top: .6rem; }
 .rosca svg { width: 6rem; flex: none; }

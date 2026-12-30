@@ -1,6 +1,6 @@
 import {
   MAXIMO_PARCELAS, atrasadasAntes, avancar, cartaoRepetido, completarFixas, contasDoMes, criarContas, dataValida, editarConta, excluirConta,
-  formatar, lerValor, mudarDiaDoCartao, paraCampo, resumirMes, somar, somarDias, somarMeses, validarDados, vencimentoDaFatura,
+  formatar, lerValor, mudarDiaDoCartao, paraCampo, resumirMes, somar, somarDias, somarMeses, totaisPorMes, ultimasParcelas, validarDados, vencimentoDaFatura,
 } from './nucleo.js';
 
 const CHAVE = 'minhas-financas';
@@ -143,11 +143,12 @@ function comMovimento(mudar) {
   return true;
 }
 
-/** Entrada dos painéis de uma tela, um logo depois do outro. */
-function entrar({ x = 0, y = 0 }) {
+/** Entrada dos painéis de uma tela, um logo depois do outro. Ao trocar só o mês, as barras dos meses ficam no lugar. */
+function entrar({ x = 0, y = 0, soMes = false }) {
   const paineis = document.querySelectorAll('main > section:not([hidden]) :is(.painel, .cartao, .vazio, .alerta-atraso, .lembrete, section)');
-  [...paineis].filter((e) => e.offsetParent).slice(0, 6).forEach((e, i) => animar(e, { opacity: [0, 1], transform: [`translate(${x}px, ${y}px)`, 'none'] }, { delay: i * 45 }));
+  [...paineis].filter((e) => e.offsetParent && !(soMes && e.matches('.meses'))).slice(0, 6).forEach((e, i) => animar(e, { opacity: [0, 1], transform: [`translate(${x}px, ${y}px)`, 'none'] }, { delay: i * 45 }));
   document.querySelectorAll('main > section:not([hidden]) .rosca circle').forEach((e, i) => animar(e, { strokeDasharray: ['0 100', e.getAttribute('stroke-dasharray')] }, { duration: 600, delay: 120 + i * 90 }));
+  if (!soMes) document.querySelectorAll('main > section:not([hidden]) .barras i').forEach((e, i) => animar(e, { transform: ['scaleY(0)', 'none'] }, { duration: 400, delay: 60 + i * 10 }));
 }
 
 /** Troca um valor contando até ele. */
@@ -173,6 +174,7 @@ function contar(id, valor) {
 
 const diaMes = (data) => data.slice(5).split('-').reverse().join('/');
 const nomeMes = (data, month) => new Date(`${data.slice(0, 7)}-01T12:00:00`).toLocaleDateString('pt-BR', { month, year: 'numeric' });
+const mesCurto = (data) => `${nomeMes(data, 'short').slice(0, 3)}/${data.slice(2, 4)}`;
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 const TITULOS = { contas: 'Contas', resumo: 'Resumo', cartoes: 'Cartões', cartao: 'Fatura', backup: 'Backup' };
@@ -310,7 +312,53 @@ function desenharRosca(total, partes) {
     el('strong', { className: 'quantia-grande', textContent: formatar(total) }), el('div', { className: 'rosca' }, svg, legenda));
 }
 
+/** Barras com o total de cada mês. As barras são reaproveitadas, para a altura e a cor mudarem aos poucos. */
+function desenharMeses(id, contas, dono = '') {
+  const painel = $(id);
+  const meses = totaisPorMes(contas, mes, hoje().slice(0, 7));
+  painel.hidden = !meses.length;
+  if (!meses.length) return;
+  const barras = painel.querySelector('.barras');
+  const chave = `${dono} ${meses[0].mes} ${meses.length}`;
+  const novas = painel.dataset.meses !== chave;
+  if (novas) {
+    painel.dataset.meses = chave;
+    barras.replaceChildren(...meses.map((m) => {
+      const botao = el('button', { type: 'button' }, el('b'), el('i'), el('span', { textContent: mesCurto(m.mes) }));
+      botao.addEventListener('click', () => irPara(m.mes));
+      return botao;
+    }));
+  }
+  const maximo = Math.max(...meses.map((m) => m.total), 1);
+  meses.forEach((m, i) => {
+    const botao = barras.children[i];
+    const atual = m.mes === mes;
+    const [valor, barra] = botao.children;
+    valor.textContent = formatar(m.total);
+    barra.style.height = `${(m.total / maximo) * 4.75}rem`;
+    botao.className = atual ? 'atual' : m.pago ? 'pago' : '';
+    botao.ariaLabel = `${nomeMes(m.mes, 'long')}: ${formatar(m.total)}${m.pago ? ', tudo pago' : ''}`;
+    if (atual) botao.setAttribute('aria-current', 'date');
+    else botao.removeAttribute('aria-current');
+  });
+
+  const finais = ultimasParcelas(contas, mes);
+  const nomes = finais.contas.map((c) => c.nome);
+  const quais = nomes.length > 2 ? `${nomes.slice(0, 2).join(', ')} e mais ${nomes.length - 2}` : nomes.join(' e ');
+  painel.querySelector('p').textContent = !nomes.length ? ''
+    : `${quais} ${nomes.length > 1 ? 'acabam' : 'acaba'} em ${mesCurto(finais.mes)}: menos ${formatar(somar(finais.contas))} por mês.`;
+
+  // Deixa o mês aberto no meio; escondido, o painel não tem tamanho nem guarda a posição.
+  if (!painel.offsetParent) painel.centrado = '';
+  else if (novas || painel.centrado !== mes) {
+    const atual = barras.querySelector('.atual');
+    barras.scrollTo({ left: atual.offsetLeft - (barras.clientWidth - atual.offsetWidth) / 2, behavior: !novas && painel.centrado && !parado.matches ? 'smooth' : 'auto' });
+    painel.centrado = mes;
+  }
+}
+
 function desenharResumo({ total, faturas, soltas }) {
+  desenharMeses('meses-resumo', dados.contas);
   $('lista-resumo').replaceChildren();
   if (total) {
     const partes = faturas.map((f) => ({ nome: f.cartao.nome, cor: corDoCartao(f.cartao), valor: f.total }));
@@ -400,6 +448,7 @@ function desenharCartoes({ faturas }) {
 function desenharCartaoAberto({ faturas }) {
   const cartao = cartaoAberto();
   $('detalhe-cartao').replaceChildren();
+  desenharMeses('meses-cartao', cartao ? dados.contas.filter((c) => c.cartao === cartao.id) : [], cartao?.id);
   if (!cartao) return;
   const fatura = faturas.find((f) => f.cartao === cartao);
   const editar = el('button', { type: 'button', className: 'editar-cartao', ariaLabel: `Editar cartão ${cartao.nome}` }, icone('editar'), 'Editar');
@@ -626,7 +675,7 @@ function irPara(novo) {
   const contas = completarFixas(dados.contas, mes);
   if (contas === dados.contas || !salvar(contas)) desenhar();
   if (lado) {
-    entrar({ x: lado * 28 });
+    entrar({ x: lado * 28, soMes: true });
     animar($('mes-titulo'), { opacity: [0, 1], transform: [`translateX(${lado * 12}px)`, 'none'] });
   }
 }

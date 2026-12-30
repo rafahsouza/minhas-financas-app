@@ -115,6 +115,35 @@ export function resumirMes({ contas, cartoes }, mes) {
   return { total, aberto: parte(doMes, 'aberta'), guardado: parte(doMes, 'guardada'), pago: parte(doMes, 'paga'), faturas, soltas: doMes.filter((c) => !c.cartao) };
 }
 
+/** Total de cada mês, de 3 meses atrás a 1 ano à frente, sem as pontas vazias; sempre inclui o mês aberto. */
+export function totaisPorMes(contas, mes, mesAtual) {
+  if (!contas.length) return [];
+  const mover = (m, n) => somarMeses(`${m}-01`, n).slice(0, 7);
+  const porMes = new Map();
+  for (const c of contas) {
+    const m = c.vencimento.slice(0, 7);
+    porMes.set(m, [...(porMes.get(m) ?? []), c]);
+  }
+  const usados = [...porMes.keys()].sort();
+  const menor = (a, b) => (a < b ? a : b);
+  const maior = (a, b) => (a > b ? a : b);
+  const inicio = menor(mes, maior(mover(mesAtual, -3), menor(usados[0], mesAtual)));
+  const fim = maior(mes, menor(mover(mesAtual, 12), maior(usados.at(-1), mover(mesAtual, 3))));
+  const meses = [];
+  for (let m = inicio; m <= fim; m = mover(m, 1)) {
+    const itens = porMes.get(m) ?? [];
+    meses.push({ mes: m, total: somar(itens), pago: itens.length > 0 && itens.every((c) => c.situacao === 'paga') });
+  }
+  return meses;
+}
+
+/** Parcelas que acabam no mês; se não houver, as do próximo mês em que alguma acaba. */
+export function ultimasParcelas(contas, mes) {
+  const finais = contas.filter((c) => c.total && c.numero === c.total && c.vencimento.slice(0, 7) >= mes).sort(porVencimento);
+  const quando = finais[0]?.vencimento.slice(0, 7);
+  return { mes: quando, contas: finais.filter((c) => c.vencimento.startsWith(quando)) };
+}
+
 const chaveNome = (nome) => nome.trim().toLocaleLowerCase('pt-BR');
 export const cartaoRepetido = (cartoes, nome, id) => cartoes.some((c) => c.id !== id && chaveNome(c.nome) === chaveNome(nome));
 
