@@ -47,6 +47,12 @@ export function somarMeses(data, n, dia = diaDe(data)) {
   return new Date(Date.UTC(a, m - 1 + n, Math.min(dia, ultimoDia))).toISOString().slice(0, 10);
 }
 
+export function somarDias(data, n) {
+  const d = new Date(`${data}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
 function mesesEntre(de, ate) {
   const [a1, m1] = de.split('-').map(Number);
   const [a2, m2] = ate.split('-').map(Number);

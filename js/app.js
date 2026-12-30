@@ -1,9 +1,10 @@
 import {
   MAXIMO_PARCELAS, atrasadasAntes, avancar, cartaoRepetido, completarFixas, contasDoMes, criarContas, dataValida, editarConta, excluirConta,
-  formatar, lerValor, mudarDiaDoCartao, paraCampo, resumirMes, somar, somarMeses, validarDados, vencimentoDaFatura,
+  formatar, lerValor, mudarDiaDoCartao, paraCampo, resumirMes, somar, somarDias, somarMeses, validarDados, vencimentoDaFatura,
 } from './nucleo.js';
 
 const CHAVE = 'minhas-financas';
+const LEMBRETE = 'minhas-financas-backup'; // { ultimo, proximo }: dia do último backup (ou null) e dia do próximo lembrete
 const $ = (id) => document.getElementById(id);
 const form = $('formulario');
 const campos = form.elements;
@@ -17,6 +18,7 @@ let mes = hoje().slice(0, 7);
 let editando = null;
 let editandoCartao = null;
 let dados = carregar();
+let lembrete = lerLembrete();
 
 // ---------- Armazenamento ----------
 
@@ -48,6 +50,22 @@ function salvar(contas, cartoes = dados.cartoes) {
   dados = novos;
   desenhar();
   return true;
+}
+
+function lerLembrete() {
+  try {
+    const { ultimo, proximo } = JSON.parse(localStorage.getItem(LEMBRETE));
+    return dataValida(proximo) ? { ultimo: dataValida(ultimo) ? ultimo : null, proximo } : null;
+  } catch {
+    return null;
+  }
+}
+
+function lembrarEm(dias, ultimo = lembrete?.ultimo ?? null) {
+  lembrete = { ultimo, proximo: somarDias(hoje(), dias) };
+  try {
+    localStorage.setItem(LEMBRETE, JSON.stringify(lembrete));
+  } catch { /* Sem espaço, o lembrete só volta antes da hora. */ }
 }
 
 // ---------- Tela ----------
@@ -127,7 +145,7 @@ function comMovimento(mudar) {
 
 /** Entrada dos painéis de uma tela, um logo depois do outro. */
 function entrar({ x = 0, y = 0 }) {
-  const paineis = document.querySelectorAll('main > section:not([hidden]) :is(.painel, .cartao, .vazio, .alerta-atraso, section)');
+  const paineis = document.querySelectorAll('main > section:not([hidden]) :is(.painel, .cartao, .vazio, .alerta-atraso, .lembrete, section)');
   [...paineis].filter((e) => e.offsetParent).slice(0, 6).forEach((e, i) => animar(e, { opacity: [0, 1], transform: [`translate(${x}px, ${y}px)`, 'none'] }, { delay: i * 45 }));
   document.querySelectorAll('main > section:not([hidden]) .rosca circle').forEach((e, i) => animar(e, { strokeDasharray: ['0 100', e.getAttribute('stroke-dasharray')] }, { duration: 600, delay: 120 + i * 90 }));
 }
@@ -239,7 +257,17 @@ const bloco = (titulo, valor, itens) => comChave(el('section', {},
   el('div', { className: 'grupo' }, el('h3', { textContent: titulo }), el('span', { textContent: formatar(valor) })),
   el('ul', { className: 'lista' }, ...itens)), `bloco-${titulo}`);
 
+function desenharLembrete() {
+  // Quem nunca fez backup é lembrado alguns dias depois das primeiras contas.
+  if (!lembrete && dados.contas.length) lembrarEm(3);
+  $('lembrete').hidden = !dados.contas.length || hoje() < lembrete.proximo;
+  const ultimo = lembrete?.ultimo?.split('-').reverse().join('/');
+  $('texto-lembrete').textContent = ultimo ? `Último em ${ultimo}` : 'Suas contas estão só neste aparelho';
+  $('ultimo-backup').textContent = ultimo ? `Último backup: ${ultimo}` : '';
+}
+
 function desenharContas() {
+  desenharLembrete();
   const atrasadas = atrasadasAntes(dados.contas, mes, hoje());
   $('atrasadas').hidden = !atrasadas.length;
   if (atrasadas.length) {
@@ -568,6 +596,9 @@ function baixarBackup() {
   const url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' }));
   el('a', { href: url, download: `financas-backup-${hoje()}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  lembrarEm(30, hoje());
+  comMovimento(() => { desenhar(); return true; });
+  avisar('Backup gerado. Guarde o arquivo fora deste aparelho.');
 }
 
 async function importar(evento) {
@@ -611,6 +642,8 @@ $('novo').addEventListener('click', () => (telaAtual() === 'cartoes' ? abrirCart
 $('cancelar').addEventListener('click', () => $('dialogo').close());
 $('excluir').addEventListener('click', excluir);
 $('exportar').addEventListener('click', baixarBackup);
+$('lembrete-baixar').addEventListener('click', baixarBackup);
+$('lembrete-depois').addEventListener('click', () => { lembrarEm(7); comMovimento(() => { desenhar(); return true; }); });
 $('importar').addEventListener('change', importar);
 form.addEventListener('submit', enviar);
 campos.cartao.addEventListener('change', escolherCartao);

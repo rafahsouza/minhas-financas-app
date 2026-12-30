@@ -57,6 +57,11 @@
           <div class="pago"><dt>Pago</dt><dd id="num-pago"></dd></div>
         </dl>
       </div>
+      <div id="lembrete" class="lembrete" hidden>
+        <p><strong>Hora do backup</strong><span id="texto-lembrete"></span></p>
+        <button id="lembrete-baixar" type="button">Baixar</button>
+        <button id="lembrete-depois" class="redondo" type="button" aria-label="Lembrar em 7 dias"><svg class="icone" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+      </div>
       <div id="lista-contas"></div>
     </section>
 
@@ -82,6 +87,7 @@
         <h2>Seus dados ficam neste aparelho</h2>
         <p>Nada é enviado para a internet. Mas, se você limpar os dados do navegador, suas contas são apagadas. Baixe um backup com frequência e guarde em um lugar seguro: o arquivo não tem senha.</p>
         <button id="exportar" class="botao" type="button">Baixar backup</button>
+        <p id="ultimo-backup" class="ultimo-backup"></p>
         <label class="botao leve">Restaurar backup<input id="importar" type="file" accept=".json,application/json"></label>
       </div>
     </section>
