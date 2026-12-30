@@ -99,6 +99,29 @@ function avisar(texto, desfazer) {
   relogioAviso = setTimeout(() => { $('aviso').hidden = true; }, 5000);
 }
 
+// Com uma janela aberta, a página de trás fica presa no lugar: no iPhone, só esconder a rolagem não basta.
+let rolagemPresa = null;
+
+function abrirJanela(janela) {
+  if (rolagemPresa === null) {
+    rolagemPresa = window.scrollY;
+    document.body.style.top = `${-rolagemPresa}px`;
+    document.body.classList.add('presa');
+  }
+  janela.classList.remove('saindo');
+  janela.showModal();
+}
+
+// O evento close não sobe pela página; por isso é ouvido na descida.
+document.addEventListener('close', (e) => {
+  e.target.classList.add('saindo');
+  if (rolagemPresa === null || document.querySelector('dialog[open]')) return;
+  document.body.classList.remove('presa');
+  document.body.style.top = '';
+  window.scrollTo(0, rolagemPresa);
+  rolagemPresa = null;
+}, true);
+
 function confirmar(texto, acao) {
   return new Promise((responder) => {
     const sim = el('button', { type: 'button', className: 'botao', textContent: acao });
@@ -109,7 +132,7 @@ function confirmar(texto, acao) {
     nao.addEventListener('click', () => janela.close());
     janela.addEventListener('close', () => { setTimeout(() => janela.remove(), 1000); responder(resposta); });
     document.body.append(janela);
-    janela.showModal();
+    abrirJanela(janela);
   });
 }
 
@@ -522,7 +545,7 @@ function abrir(conta = null, cartaoInicial = '') {
   preencherCartoes(conta?.cartao ?? cartaoInicial);
   preencherFaturas(conta?.vencimento.slice(0, 7) ?? faturaSugerida());
   ajustarFormulario();
-  $('dialogo').showModal();
+  abrirJanela($('dialogo'));
   $('dialogo').scrollTop = 0;
   if (!conta) campos.valor.focus();
 }
@@ -587,7 +610,7 @@ function abrirCartao(cartao = null) {
     camposCartao.nome.value = cartao.nome;
     camposCartao.dia.value = cartao.dia;
   }
-  $('dialogo-cartao').showModal();
+  abrirJanela($('dialogo-cartao'));
 }
 
 function enviarCartao(evento) {

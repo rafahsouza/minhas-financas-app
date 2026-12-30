@@ -191,8 +191,11 @@ body::after { content: ""; position: fixed; z-index: 1; right: 0; bottom: 0; lef
 
 dialog { width: 100%; max-width: var(--coluna); max-height: 94dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 2rem 2rem 0 0; background: var(--papel); color: var(--tinta); overflow: auto; overscroll-behavior: contain; }
 /* Sobe ao abrir e desce ao fechar; overlay e display esperam o fim do movimento. */
-dialog { position: fixed; inset: 0; transform: translateY(100%); pointer-events: none; transition: transform .81s cubic-bezier(.2, .8, .2, 1), opacity .60s, overlay .81s allow-discrete, display .81s allow-discrete; }
-dialog[open] { transform: none; pointer-events: auto; }
+dialog { position: fixed; inset: 0; transform: translateY(100%); transition: transform .81s cubic-bezier(.2, .8, .2, 1), opacity .60s, overlay .81s allow-discrete, display .81s allow-discrete; }
+dialog[open] { transform: none; }
+/* Só ao fechar: no iPhone, uma janela que nasce sem toque continua sem deslizar depois de aberta. */
+dialog.saindo { pointer-events: none; }
+body.presa { position: fixed; right: 0; left: 0; width: 100%; }
 dialog::backdrop { background: rgb(0 0 0 / .45); opacity: 0; transition: opacity .72s, overlay .81s allow-discrete, display .81s allow-discrete; }
 dialog[open]::backdrop { opacity: 1; }
 @starting-style {
