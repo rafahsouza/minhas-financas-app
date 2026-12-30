@@ -1,6 +1,6 @@
 import {
   MAXIMO_PARCELAS, atrasadasAntes, avancar, cartaoRepetido, completarFixas, contasDoMes, criarContas, dataValida, editarConta, excluirConta,
-  formatar, lerValor, mudarDiaDoCartao, paraCampo, repetirConta, resumirMes, somar, somarDias, somarMeses, totaisPorMes, ultimasParcelas, validarDados, vencimentoDaFatura,
+  formatar, lerValor, mudarDiaDoCartao, paraCampo, repartir, repetirConta, resumirMes, somar, somarDias, somarMeses, totaisPorMes, ultimasParcelas, validarDados, vencimentoDaFatura,
 } from './nucleo.js';
 
 const CHAVE = 'minhas-financas';
@@ -40,7 +40,7 @@ function carregar() {
 }
 
 function salvar(contas, cartoes = dados.cartoes) {
-  const novos = { versao: 4, cartoes, contas: completarFixas(contas, mes) };
+  const novos = { versao: 4, cartoes, contas: completarFixas(contas, mes, hoje().slice(0, 7)) };
   try {
     localStorage.setItem(CHAVE, JSON.stringify(novos));
   } catch {
@@ -243,9 +243,9 @@ function desenhar() {
 }
 
 /** Fileira de traços dividida entre pago, guardado e a guardar. */
-function desenharTracos({ total, pago, guardado }) {
+function desenharTracos({ pago, guardado, aberto }) {
   const QUANTOS = 30;
-  const ate = (valor) => (total ? Math.round((valor / total) * QUANTOS) : 0);
+  const [pagos, guardados] = repartir([pago, guardado, aberto], QUANTOS, 1);
   // Os traços são criados uma vez só, para a cor mudar aos poucos.
   while ($('tracos').childElementCount < QUANTOS) {
     const traco = el('i');
@@ -253,7 +253,7 @@ function desenharTracos({ total, pago, guardado }) {
     $('tracos').append(traco);
   }
   [...$('tracos').children].forEach((traco, i) => {
-    traco.className = i < ate(pago) ? 'pago' : i < ate(pago + guardado) ? 'guardado' : '';
+    traco.className = i < pagos ? 'pago' : i < pagos + guardados ? 'guardado' : '';
   });
 }
 
@@ -326,10 +326,11 @@ function desenharRosca(total, partes) {
       'stroke-dasharray': `${Math.max(fatia - folga, 0.4)} 100`, 'stroke-dashoffset': -inicio, transform: 'rotate(-90 50 50)' }));
     inicio += fatia;
   }
-  const legenda = el('ul', {}, ...partes.map(({ nome, cor, valor }) => {
+  const porcentagens = repartir(partes.map((p) => p.valor), 100);
+  const legenda = el('ul', {}, ...partes.map(({ nome, cor }, i) => {
     const ponto = el('i', { className: 'ponto' });
     ponto.style.setProperty('--cor', cor);
-    return el('li', {}, ponto, el('span', { textContent: nome }), el('b', { textContent: (valor / total).toLocaleString('pt-BR', { style: 'percent' }) }));
+    return el('li', {}, ponto, el('span', { textContent: nome }), el('b', { textContent: `${porcentagens[i]}%` }));
   }));
   return el('div', { className: 'painel' }, el('div', { className: 'rotulo' }, el('p', { textContent: 'Total do mês' })),
     el('strong', { className: 'quantia-grande', textContent: formatar(total) }), el('div', { className: 'rosca' }, svg, legenda));
@@ -697,7 +698,7 @@ async function importar(evento) {
 function irPara(novo) {
   const lado = Math.sign(novo.localeCompare(mes));
   mes = novo;
-  const contas = completarFixas(dados.contas, mes);
+  const contas = completarFixas(dados.contas, mes, hoje().slice(0, 7));
   if (contas === dados.contas || !salvar(contas)) desenhar();
   if (lado) {
     entrar({ x: lado * 28, soMes: true });

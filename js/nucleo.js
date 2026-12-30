@@ -70,12 +70,12 @@ export function criarContas(base, repeticao, atual = 1, total = 1, dia = diaDe(b
   }));
 }
 
-/** Garante que as contas de todo mês existam até um ano depois do mês pedido. */
-export function completarFixas(contas, mes) {
-  const limite = somarMeses(`${mes}-01`, 12).slice(0, 7);
+/** Garante que as contas de todo mês existam até um ano depois do mês aberto e também do atual, que as barras mostram. */
+export function completarFixas(contas, mes, mesAtual = mes) {
+  const limite = somarMeses(`${mes > mesAtual ? mes : mesAtual}-01`, 12).slice(0, 7);
   const ultimas = new Map();
   for (const c of contas) {
-    if (c.fixa && !(ultimas.get(c.serie)?.vencimento >= c.vencimento)) ultimas.set(c.serie, c);
+    if (c.fixa && !(ultimas.get(c.serie)?.vencimento > c.vencimento)) ultimas.set(c.serie, c);
   }
   const novas = [];
   for (const u of ultimas.values()) {
@@ -115,6 +115,19 @@ export function resumirMes({ contas, cartoes }, mes) {
   return { total, aberto: parte(doMes, 'aberta'), guardado: parte(doMes, 'guardada'), pago: parte(doMes, 'paga'), faturas, soltas: doMes.filter((c) => !c.cartao) };
 }
 
+/** Divide uma quantidade inteira na proporção das partes, sem sobrar nem faltar. Com minimo 1, nenhuma parte com valor some. */
+export function repartir(partes, quantidade, minimo = 0) {
+  const total = partes.reduce((s, p) => s + p, 0);
+  if (!total) return partes.map(() => 0);
+  const exatas = partes.map((p) => (p / total) * quantidade);
+  const inteiras = exatas.map((e, i) => (partes[i] ? Math.max(minimo, Math.floor(e)) : 0));
+  let falta = quantidade - inteiras.reduce((s, n) => s + n, 0);
+  const ordem = exatas.map((e, i) => i).sort((a, b) => (exatas[b] - inteiras[b]) - (exatas[a] - inteiras[a]));
+  for (let i = 0; falta > 0; i++, falta--) inteiras[ordem[i]]++;
+  for (; falta < 0; falta++) inteiras[inteiras.indexOf(Math.max(...inteiras))]--;
+  return inteiras;
+}
+
 /** Total de cada mês, de 3 meses atrás a 1 ano à frente, sem as pontas vazias; sempre inclui o mês aberto. */
 export function totaisPorMes(contas, mes, mesAtual) {
   if (!contas.length) return [];
@@ -139,7 +152,10 @@ export function totaisPorMes(contas, mes, mesAtual) {
 
 /** Parcelas que acabam no mês; se não houver, as do próximo mês em que alguma acaba. */
 export function ultimasParcelas(contas, mes) {
-  const finais = contas.filter((c) => c.total && c.numero === c.total && c.vencimento.slice(0, 7) >= mes).sort(porVencimento);
+  // Vale a última que existe: as seguintes podem ter sido excluídas.
+  const ultimas = new Map();
+  for (const c of contas) if (c.total && !(ultimas.get(c.serie)?.vencimento > c.vencimento)) ultimas.set(c.serie, c);
+  const finais = [...ultimas.values()].filter((c) => c.vencimento.slice(0, 7) >= mes).sort(porVencimento);
   const quando = finais[0]?.vencimento.slice(0, 7);
   return { mes: quando, contas: finais.filter((c) => c.vencimento.startsWith(quando)) };
 }
@@ -163,8 +179,9 @@ function noAlcance(alvo, alcance) {
 
 /** diaDoCartao: dia da fatura, quando a conta fica em um cartão. */
 export function editarConta(contas, alvo, base, alcance, diaDoCartao) {
-  if (alcance === 'esta') return contas.map((c) => (c.id === alvo.id ? { ...c, ...base } : c));
   const meses = mesesEntre(alvo.vencimento, base.vencimento);
+  // Uma recorrente levada sozinha para outro mês sai do ritmo: os meses seguintes não podem ser criados a partir dela.
+  if (alcance === 'esta') return contas.map((c) => (c.id === alvo.id ? { ...c, ...base, ...(c.fixa && meses && { fixa: false }) } : c));
   const mudouData = Boolean(diaDoCartao) || base.vencimento !== alvo.vencimento;
   const dia = diaDoCartao ?? diaDe(base.vencimento);
   const pega = noAlcance(alvo, alcance);
